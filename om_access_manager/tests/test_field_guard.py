@@ -94,6 +94,22 @@ class TestFieldGuard(HttpCase):
             with self.subTest(method=method, args=args, kwargs=kwargs), self.assertRaises(JsonRpcException):
                 self._call('res.partner', method, args, kwargs)
 
+    @mute_logger('odoo.http')
+    def test_legacy_read_group_contract_and_field_guard(self):
+        for groupby in (['name'], 'name'):
+            rows = self._call('res.partner', 'read_group', [
+                [('id', '=', self.partner.id)], ['name'], groupby,
+            ])
+            self.assertEqual(rows[0]['name'], 'Guarded')
+
+        attempts = [
+            [[('id', '=', self.partner.id)], ['email_total:count(email)'], ['name']],
+            [[], ['id:count'], 'email'],
+        ]
+        for args in attempts:
+            with self.subTest(args=args), self.assertRaises(JsonRpcException):
+                self._call('res.partner', 'read_group', args)
+
     def test_fields_get_leaves_hidden_fields_out(self):
         fields = self._call('res.partner', 'fields_get', [], {'attributes': ['string']})
         self.assertNotIn('email', fields)
