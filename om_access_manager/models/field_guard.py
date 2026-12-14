@@ -148,10 +148,13 @@ class Base(models.AbstractModel):
                 self._om_check_path(rules, name)
 
     def _om_check_specs(self, rules, specs):
-        """ Group-bys and aggregates: ``date:month``, ``amount:sum``, ``partner_id.name``. """
+        """ Group-bys and aggregates, including legacy ``alias:sum(field)`` specs. """
         for spec in specs or ():
             if isinstance(spec, str) and spec != '__count':
-                self._om_check_path(rules, spec.split(AGGREGATE_SEPARATOR)[0])
+                field_spec = spec
+                if '(' in spec and spec.endswith(')'):
+                    field_spec = spec.rsplit('(', 1)[1][:-1]
+                self._om_check_path(rules, field_spec.split(AGGREGATE_SEPARATOR)[0])
 
     def _om_blank(self, rules, rows, specification=None):
         """ Blank the hidden fields of ``rows`` (dicts of values), and of the
@@ -427,17 +430,19 @@ class Base(models.AbstractModel):
         return result
 
     @api.model
-    def read_group(self, domain, groupby=(), aggregates=(), having=(), offset=0, limit=None, order=None):
+    @api.readonly
+    @api.deprecated(
+        "Since 19.0, read_group is deprecated. Please use _read_group in the backend code or "
+        "formatted_read_group for a complete formatted result")
+    def read_group(self, domain, fields, groupby, offset=0, limit=None, orderby=False, lazy=True):
         rules = self._om_rpc_entry('read_group') and self._om_field_rules()
         if rules:
             self._om_check_domain(rules, domain)
-            self._om_check_domain(rules, having)
-            self._om_check_specs(rules, groupby)
-            self._om_check_specs(rules, aggregates)
-            self._om_check_order(rules, order)
+            self._om_check_specs(rules, [groupby] if isinstance(groupby, str) else groupby)
+            self._om_check_specs(rules, fields)
+            self._om_check_order(rules, orderby)
         return super().read_group(
-            domain, groupby=groupby, aggregates=aggregates, having=having, offset=offset, limit=limit,
-            order=order)
+            domain, fields, groupby, offset=offset, limit=limit, orderby=orderby, lazy=lazy)
 
     @api.model
     def web_name_search(self, name, specification, domain=None, operator='ilike', limit=100):
