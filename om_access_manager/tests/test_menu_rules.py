@@ -13,6 +13,7 @@ class TestMenuRules(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.existing_menu_ids = set(cls.env['ir.ui.menu'].sudo().search([]).ids)
         group = cls.env['res.groups'].create({'name': 'OM Menu Rules Test Group'})
         IrModel = cls.env['ir.model']
         cls.env['ir.model.access'].create([
@@ -48,17 +49,18 @@ class TestMenuRules(TransactionCase):
 
     def setUp(self):
         super().setUp()
-        # Keep this synthetic menu graph independent of menus already installed
-        # in the database. The two fixture roots still exercise shared models.
-        rules = self.env['om.access.profile.menu']
-        original = rules._om_menu_models
-        roots = {self.shop.id, self.other.id}
+        # Ignore models opened by pre-existing menus when testing this synthetic
+        # graph. Its own roots still exercise the shared-model behavior.
+        wizard = self.env['om.access.app.wizard']
+        original = wizard._menu_model
 
-        def fixture_menu_models(*_args, **_kwargs):
-            return tuple(row for row in original() if row[1] and row[1][-1] in roots)
+        def fixture_menu_model(menu):
+            return False if menu.id in self.existing_menu_ids else original(menu)
 
-        patcher = patch.object(type(rules), '_om_menu_models', side_effect=fixture_menu_models)
+        patcher = patch.object(type(wizard), '_menu_model', side_effect=fixture_menu_model)
         patcher.start()
+        self.env.registry.clear_cache()
+        self.addCleanup(self.env.registry.clear_cache)
         self.addCleanup(patcher.stop)
 
     def _rule(self, menu, **values):
