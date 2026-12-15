@@ -13,6 +13,7 @@ class TestMenuRules(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.existing_menu_ids = set(cls.env['ir.ui.menu'].sudo().search([]).ids)
         group = cls.env['res.groups'].create({'name': 'OM Menu Rules Test Group'})
         IrModel = cls.env['ir.model']
         cls.env['ir.model.access'].create([
@@ -45,6 +46,22 @@ class TestMenuRules(TransactionCase):
     def _action(cls, model_name):
         action = cls.env['ir.actions.act_window'].create({'name': model_name, 'res_model': model_name})
         return f'ir.actions.act_window,{action.id}'
+
+    def setUp(self):
+        super().setUp()
+        # Ignore models opened by pre-existing menus when testing this synthetic
+        # graph. Its own roots still exercise the shared-model behavior.
+        wizard = self.env['om.access.app.wizard']
+        original = wizard._menu_model
+
+        def fixture_menu_model(menu):
+            return False if menu.id in self.existing_menu_ids else original(menu)
+
+        patcher = patch.object(type(wizard), '_menu_model', side_effect=fixture_menu_model)
+        patcher.start()
+        self.env.registry.clear_cache()
+        self.addCleanup(self.env.registry.clear_cache)
+        self.addCleanup(patcher.stop)
 
     def _rule(self, menu, **values):
         return self.env['om.access.profile.menu'].create(dict(values, profile_id=self.profile.id, menu_id=menu.id))
