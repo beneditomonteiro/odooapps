@@ -46,6 +46,21 @@ class TestMenuRules(TransactionCase):
         action = cls.env['ir.actions.act_window'].create({'name': model_name, 'res_model': model_name})
         return f'ir.actions.act_window,{action.id}'
 
+    def setUp(self):
+        super().setUp()
+        # Keep this synthetic menu graph independent of menus already installed
+        # in the database. The two fixture roots still exercise shared models.
+        rules = self.env['om.access.profile.menu']
+        original = rules._om_menu_models
+        roots = {self.shop.id, self.other.id}
+
+        def fixture_menu_models(*_args, **_kwargs):
+            return tuple(row for row in original() if row[1] and row[1][-1] in roots)
+
+        patcher = patch.object(type(rules), '_om_menu_models', side_effect=fixture_menu_models)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _rule(self, menu, **values):
         return self.env['om.access.profile.menu'].create(dict(values, profile_id=self.profile.id, menu_id=menu.id))
 
