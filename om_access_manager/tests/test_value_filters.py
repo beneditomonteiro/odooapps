@@ -16,8 +16,12 @@ class TestValueFilters(HttpCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.password = 'om-access-manager-values-pw'
-        cls.user = new_test_user(cls.env, 'om_access_values_user', groups='base.group_user,base.group_partner_manager',
-                                 password=cls.password)
+        groups = 'base.group_user,base.group_partner_manager'
+        if cls.env.ref('max_aml_core.group_aml_analyst', raise_if_not_found=False):
+            # A MaxAML contact create also creates a screening log; use the
+            # analyst role held by contact creators on the production clone.
+            groups += ',max_aml_core.group_aml_analyst'
+        cls.user = new_test_user(cls.env, 'om_access_values_user', groups=groups, password=cls.password)
         cls.be, cls.fr, cls.de = (cls.env.ref(f'base.{code}') for code in ('be', 'fr', 'de'))
         cls.state_be = cls.env['res.country.state'].create({'name': 'Brabant', 'code': 'OMBR', 'country_id': cls.be.id})
         cls.state_fr = cls.env['res.country.state'].create({'name': 'Var', 'code': 'OMVA', 'country_id': cls.fr.id})
