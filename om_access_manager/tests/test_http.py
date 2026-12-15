@@ -10,6 +10,9 @@ class TestAccessProfileHttp(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # Browser selectors below assert English labels, regardless of the
+        # existing database administrator's language.
+        cls.env.ref('base.user_admin').lang = 'en_US'
         cls.password = 'om-access-manager-http-pw'
         cls.user = new_test_user(cls.env, 'om_access_http_user', groups='base.group_user',
                                  password=cls.password)
